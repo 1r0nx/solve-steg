@@ -6,6 +6,15 @@ import sys
 import numpy as np
 from PIL import Image
 
+def as_rgba(img):
+    """Return the image as an (H, W, 4) float array in 0..1, whatever its mode.
+
+    Grayscale ('L'), palette ('P'), 'RGB' and 'RGBA' inputs are all handled by
+    letting Pillow expand to RGBA first, so callers never have to guess the
+    channel count.
+    """
+    return np.array(img.convert("RGBA")) / 255.0
+
 def save_image(arr, path, description=""):
     """Save a float array (0..1) as PNG and print info"""
     arr_uint8 = (arr * 255).astype(np.uint8)
@@ -16,10 +25,8 @@ def save_image(arr, path, description=""):
 
 def extract_bitplanes(img, outdir):
     print("[*] Extracting 8 bitplanes per channel (R,G,B,A)\n")
-    arr = np.array(img) / 255.0  # normalize 0..1
+    arr = as_rgba(img)
     channels = ['R', 'G', 'B', 'A']
-    if arr.shape[2] == 3:
-        arr = np.dstack([arr, np.ones((arr.shape[0], arr.shape[1]))])  # add alpha if missing
     for i, c in enumerate(channels):
         channel = arr[:, :, i]
         for bit in range(8):
@@ -29,7 +36,7 @@ def extract_bitplanes(img, outdir):
 
 def save_full_channels(img, outdir):
     print("[*] Generating full channels (Full Red, Green, Blue, Alpha)\n")
-    arr = np.array(img.convert("RGBA")).astype(np.uint8)
+    arr = (as_rgba(img) * 255).astype(np.uint8)
     channels = ['R','G','B','A']
     for i, c in enumerate(channels):
         plane = np.zeros_like(arr)
@@ -40,16 +47,14 @@ def save_full_channels(img, outdir):
 
 def save_inverted(img, outdir):
     print("[*] Generating inverted image\n")
-    arr = 1.0 - np.array(img) / 255.0
+    arr = 1.0 - as_rgba(img)
     save_image(arr, os.path.join(outdir,"inverted.png"), "Inverted Image")
     print("\n")
 
 def save_LSB(img, outdir):
     print("[*] Extracting LSB of R,G,B channels\n")
-    arr = np.array(img) / 255.0
+    arr = as_rgba(img)
     channels = ['R','G','B']
-    if arr.shape[2] == 3:
-        arr = np.dstack([arr, np.ones(arr.shape[:2])])
     for i, c in enumerate(channels):
         channel = arr[:,:,i]
         lsb = np.floor(channel*255) % 2
@@ -58,9 +63,7 @@ def save_LSB(img, outdir):
 
 def save_XOR(img, outdir):
     print("[*] Generating XOR between channels (R⊕G, R⊕B, G⊕B)\n")
-    arr = np.array(img) / 255.0
-    if arr.shape[2] == 3:
-        arr = np.dstack([arr, np.ones(arr.shape[:2])])
+    arr = as_rgba(img)
     R = (np.floor(arr[:,:,0]*255) % 2).astype(np.uint8)
     G = (np.floor(arr[:,:,1]*255) % 2).astype(np.uint8)
     B = (np.floor(arr[:,:,2]*255) % 2).astype(np.uint8)
@@ -71,11 +74,8 @@ def save_XOR(img, outdir):
     
 def save_alpha_inverted(img, outdir):
     print("[*] Generating inverted alpha bitplanes\n")
-    arr = np.array(img) / 255.0
-    if arr.shape[2] == 3:
-        alpha = np.ones(arr.shape[:2])
-    else:
-        alpha = arr[:,:,3]
+    arr = as_rgba(img)
+    alpha = arr[:,:,3]
     for bit in range(8):
         plane = 1 - (np.floor(alpha*255/(1<<bit)) %2)
         save_image(plane, os.path.join(outdir,f"alpha_bit{bit}_inv.png"), f"Alpha bit {bit} inverted")
