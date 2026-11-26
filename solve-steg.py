@@ -84,31 +84,31 @@ def save_alpha_inverted(img, outdir):
 def main():
     parser = argparse.ArgumentParser(
         description="StegSolve-like Python tool: generate bitplanes, full channels, LSB, XOR, inversions etc. in a directory",
-        epilog="Example:\n  python stegsolve_like.py image.png -o output_dir"
+        epilog="Example:\n  python3 solve-steg.py image.png -o output_dir"
     )
     parser.add_argument("image", help="Path to the input image (PNG, JPG, etc.)")
     parser.add_argument("-o","--outdir", default="_planes", help="Directory where generated images will be saved")
+    parser.add_argument("-f","--force", action="store_true", help="Reuse the output directory if it already exists")
             
     args = parser.parse_args()
-    
-    if args.image is None:
-        parser.print_help()
-        sys.exit(0)
 
-    
-    # Check if output folder exists
-    if os.path.exists(args.outdir):
-        print(f"[!] Warning: Output directory '{args.outdir}' already exists.")
-        sys.exit(0)
-    else:
-        os.makedirs(args.outdir)
-        print(f"[*] Created output directory '{args.outdir}'")
-
-    os.makedirs(args.outdir, exist_ok=True)
-    img = Image.open(args.image).convert("RGBA")
-    w,h = img.size
+    # Load the image before touching the filesystem: a bad path must not leave
+    # an empty output directory behind.
+    try:
+        img = Image.open(args.image).convert("RGBA")
+    except (OSError, ValueError) as e:
+        print(f"[!] cannot open image '{args.image}': {e}", file=sys.stderr)
+        sys.exit(1)
+    w, h = img.size
     print(f"[*] Loaded image: {args.image} ({w}x{h})\n")
-    
+
+    if os.path.exists(args.outdir) and not args.force:
+        print(f"[!] Output directory '{args.outdir}' already exists (use -f/--force to overwrite).",
+              file=sys.stderr)
+        sys.exit(1)
+    os.makedirs(args.outdir, exist_ok=True)
+    print(f"[*] Output directory '{args.outdir}'")
+
     extract_bitplanes(img, args.outdir)
     save_full_channels(img, args.outdir)
     save_inverted(img, args.outdir)
